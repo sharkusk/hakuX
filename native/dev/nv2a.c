@@ -85,12 +85,31 @@
 #define PFIFO_DMA_BUSY   (1u << 4) /* CACHE1_DMA_PUSH state */
 
 #define FRAME_NS   16683333ull /* 59.94 Hz */
-#define LINES      525u
 
 static uint8_t *g_regs;
 static uint64_t g_vblanks;
 static uint64_t g_frame_ns = FRAME_NS;
 static uint64_t g_last_vblank_ns;     /* when the last vblank came (the raster counts from it) */
+static uint32_t g_av_mode;            /* the AV mode the title set (AvSetDisplayMode) */
+
+/* The lines the raster counts through between two vblanks, as the video
+ * mode's timing has them (the AV mode's bits 15:8): 750 at 720p (0x0A),
+ * 1125 at 1080i (0x0C), 525 for the 480-line, 480p and PAL modes. D3D's
+ * GetRasterStatus is in the vertical blank from the display's height on:
+ * counted to 525 in every mode, the raster never reached 720, and
+ * Soulcalibur II in its 720p mode waited for a blank that never came after
+ * its sixth frame, a black screen. */
+static uint32_t raster_lines(void)
+{
+    switch ((__atomic_load_n(&g_av_mode, __ATOMIC_RELAXED) >> 8) & 0xFFu) {
+    case 0x0A:
+        return 750;
+    case 0x0C:
+        return 1125;
+    default:
+        return 525;
+    }
+}
 
 /* The panel's vsync (the app's Choreographer, nc_dev_nv2a_display_vsync):
  * when the display's period is a whole multiple of a frame's (60 Hz, 120 Hz),
@@ -422,7 +441,7 @@ plain:
         return (uint32_t)(nc_ke_now_ns() >> 32) & 0x1FFFFFFFu;
     case NV_PCRTC_RASTER: { /* the line since the last vblank */
         const uint64_t since = now_ns() - __atomic_load_n(&g_last_vblank_ns, __ATOMIC_ACQUIRE);
-        return (uint32_t)((since % g_frame_ns) * LINES / g_frame_ns);
+        return (uint32_t)((since % g_frame_ns) * raster_lines() / g_frame_ns);
     }
     default:
         break;
@@ -802,6 +821,11 @@ void nc_dev_nv2a_refresh(unsigned hz)
         nc_log("hakuX-native", "nv2a: vblank at %u Hz (the video mode%s)", g_mode_hz * g_vblank_mul,
                g_vblank_mul > 1 ? ", a mod's rate" : "");
     }
+}
+
+void nc_dev_nv2a_av_mode(uint32_t mode)
+{
+    __atomic_store_n(&g_av_mode, mode, __ATOMIC_RELAXED);
 }
 
 void nc_dev_nv2a_display_mode(uint32_t pitch, uint32_t xfmt, unsigned hz, uint32_t fb)
