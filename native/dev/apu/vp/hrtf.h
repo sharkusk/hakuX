@@ -135,7 +135,7 @@ static inline float hrtf_dot(float *c, const float *step, const float *w, float 
         float32x4_t s0 = vld1q_f32(w + m), s1 = vld1q_f32(w + m + 4);
         if (interp) {
             s0 = vfmaq_n_f32(vmulq_n_f32(vld1q_f32(w + m - 1), dfrac), s0, w0);
-            s1 = vfmaq_n_f32(vmulq_n_f32(w + m + 3), dfrac, s1, w0);
+            s1 = vfmaq_n_f32(vmulq_n_f32(vld1q_f32(w + m + 3), dfrac), s1, w0);
         }
         a0 = vfmaq_f32(a0, c0, s0);
         a1 = vfmaq_f32(a1, c1, s1);
