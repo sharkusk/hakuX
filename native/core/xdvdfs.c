@@ -90,8 +90,34 @@ static bool name_eq(const uint8_t *a, size_t alen, const char *b, size_t blen)
  * entry chain reaches depth 75). Every entry is visited at most once, so the
  * work is bounded by the extent's entry count and a malformed table cannot
  * loop. */
+/* A name past FATX's 42 characters, as a tool that keeps to them left it:
+ * its first 42, or its stem cut so that its extension still fits. Midnight
+ * Club 3 DUB Edition Remix asks for its tournaments' loading screens by
+ * names of 43 (flash\loadscreen_career_tournament_DetMuscle.xbck); a copy
+ * made through such a tool has them cut, the open failed, and the game
+ * crashed to the dashboard's disc error as a tournament started, as it does
+ * on a console run from its hard disk. */
+#define FATX_NAME_MAX 42
+
+static bool name_eq_cut(const uint8_t *a, size_t alen, const char *name, size_t namelen)
+{
+    if (alen != FATX_NAME_MAX || namelen <= FATX_NAME_MAX) {
+        return false;
+    }
+    const char *ext = NULL;
+    for (size_t i = 0; i < namelen; i++) {
+        ext = name[i] == '.' ? name + i : ext;
+    }
+    const size_t elen = ext ? (size_t)(name + namelen - ext) : 0;
+    const bool head = name_eq(a, FATX_NAME_MAX, name, FATX_NAME_MAX);
+    const bool stem = ext && elen < FATX_NAME_MAX &&
+                      name_eq(a, FATX_NAME_MAX - elen, name, FATX_NAME_MAX - elen) &&
+                      name_eq(a + FATX_NAME_MAX - elen, elen, ext, elen);
+    return head || stem;
+}
+
 static bool dir_search(const uint8_t *dir, uint32_t size, const char *name, size_t namelen,
-                       NcDiscFile *out)
+                       NcDiscFile *out, bool cut)
 {
     const uint32_t slots = size / 4u;
     if (size < 14 || !slots) {
@@ -116,7 +142,8 @@ static bool dir_search(const uint8_t *dir, uint32_t size, const char *name, size
             continue; /* padding */
         }
         const uint8_t nlen = e[13];
-        if (off + 14 + nlen <= size && name_eq(e + 14, nlen, name, namelen)) {
+        if (off + 14 + nlen <= size &&
+            (cut ? name_eq_cut(e + 14, nlen, name, namelen) : name_eq(e + 14, nlen, name, namelen))) {
             out->sector = nc_rd32(e + 4);
             out->size = nc_rd32(e + 8);
             out->attr = e[12];
@@ -166,9 +193,19 @@ static bool disc_find(const NcDisc *d, const char *path, NcDiscFile *out)
         if (!dir) {
             return false;
         }
-        bool ok = pread_all(d->fd, dir, cur.size,
-                            d->part_off + (uint64_t)cur.sector * NC_XDVDFS_SECTOR) &&
-                  dir_search(dir, cur.size, p, (size_t)(end - p), &cur);
+        const size_t namelen = (size_t)(end - p);
+        const bool read = pread_all(d->fd, dir, cur.size,
+                                    d->part_off + (uint64_t)cur.sector * NC_XDVDFS_SECTOR);
+        bool ok = read && dir_search(dir, cur.size, p, namelen, &cur, false);
+        if (read && !ok && namelen > FATX_NAME_MAX &&
+            dir_search(dir, cur.size, p, namelen, &cur, true)) {
+            ok = true;
+            static unsigned s_logged;
+            if (s_logged++ < 4) {
+                nc_log("hakuX-native", "disc: %.*s found by its first %d characters (the copy's name was cut)",
+                       (int)namelen, p, FATX_NAME_MAX);
+            }
+        }
         free(dir);
         if (!ok) {
             return false;
