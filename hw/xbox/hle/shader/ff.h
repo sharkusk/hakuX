@@ -284,6 +284,43 @@ static inline const char *hle_push_glsl(void)
 #define HLE_ZNORM_GLSL(z, out) \
     "  precise float " out " = " z " * pc.zscale + " z " * (pc.zscale == uintBitsToFloat(0x33800000u) ||\n" \
     "      pc.zscale == uintBitsToFloat(0x37800000u) ? pc.zscale * pc.zscale : 0.0);\n"
+/* The clip z `out` whose division by w gives zn back: zn * w alone rounds,
+ * and so does the rasterizer's division, and near the far plane a float
+ * step is the 24-bit buffer's own step, so a depth could land a step or
+ * two off. Jet Set Radio Future draws each Graffiti menu icon, then the
+ * tile's face a step or two behind it under LESSEQUAL: the face came out
+ * level with the icon or in front of it, and the icons were gone.
+ * Moved one float step at a time toward zn, twice at most. */
+#define HLE_ZCLIP_GLSL(zn, w, out) \
+    "  precise float " out " = " zn " * " w ";\n" \
+    "  for (int zi = 0; zi < 2; zi++) {\n" \
+    "    precise float zq = " out " / " w ";\n" \
+    "    if (zq != " zn " && " out " != 0.0) " out " = uintBitsToFloat(floatBitsToUint(" out ") +\n" \
+    "        ((zq < " zn ") == (((floatBitsToUint(" out ") ^ floatBitsToUint(" w ")) >> 31) == 0u) ?\n" \
+    "         1u : 0xFFFFFFFFu));\n" \
+    "  }\n"
+/* DP4 (DP3: w 0, DPH: a.w 1) rounded once, as the NV2A's: the products
+ * and their sum kept exact (each product's error by fma, the sum's by the
+ * two-sum steps) and rounded at the end. A plain dot rounds each product
+ * and each partial sum, and in that same menu an icon's depth and its
+ * face's (the same DP4 row over 924.19 and 924.28) came out the same
+ * float, where the NV2A has them a step apart. A product past the float
+ * range takes the plain dot. */
+#define HLE_NVDOT_GLSL \
+    "float nvdot(vec4 a, vec4 b) {\n" \
+    "  precise vec4 p = a * b;\n" \
+    "  precise vec4 e = fma(a, b, -p);\n" \
+    "  precise float s = p.x + p.y, t = s - p.x;\n" \
+    "  precise float r = (p.x - (s - t)) + (p.y - t);\n" \
+    "  precise float s2 = s + p.z;\n" \
+    "  t = s2 - s;\n" \
+    "  r += (s - (s2 - t)) + (p.z - t);\n" \
+    "  precise float s3 = s2 + p.w;\n" \
+    "  t = s3 - s2;\n" \
+    "  r += (s2 - (s3 - t)) + (p.w - t);\n" \
+    "  precise float o = s3 + (r + ((e.x + e.y) + (e.z + e.w)));\n" \
+    "  return isnan(o) ? dot(a, b) : o;\n" \
+    "}\n"
 /* first in main (derivatives before any discard), stored last */
 #define HLE_WBUF_CALC_GLSL \
     "  float wRaw = vW + uintBitsToFloat(pc.psc[18]) + uintBitsToFloat(pc.psc[19]) *\n" \
