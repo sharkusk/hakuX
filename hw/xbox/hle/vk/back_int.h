@@ -158,6 +158,7 @@ void hle_draw_ff_diag(void);
 /* Retired textures: destroyed once the timeline reaches their last use;
  * parked ones get the value of the submit that closes the recording. */
 void hle_draw_tex_reap(uint64_t completed);
+bool hle_draw_tex_due(void);
 void hle_draw_tex_stamp(uint64_t value);
 bool hle_draw_tex_needs_prep(const HleCmdDraw *c, uint32_t rt_id);
 /* Combiner stages of draw c that sample the colour target rt_id it renders

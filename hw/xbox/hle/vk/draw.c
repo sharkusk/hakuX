@@ -6,6 +6,7 @@
  * draw recording. Render thread only.
  */
 #include "hw/xbox/hle/base.h"
+#include <limits.h>
 #include <math.h>
 #ifdef __ANDROID__
 #include <sys/system_properties.h>
@@ -14,6 +15,7 @@
 #include "hw/xbox/hle/hle.h"
 #include "hw/xbox/hle/prop.h"
 #include "hw/xbox/hle/hitch.h"
+#include "hw/xbox/hle/util/thread.h"
 #include "hw/xbox/hle/tex/xdk.h"
 #include "hw/xbox/hle/tex/xdk_res.h"
 #include "hw/xbox/hle/mem/guestmem.h"
@@ -933,26 +935,74 @@ static uint32_t g_free_slot[HLE_MAX_IMAGES];
 static unsigned g_nfree_slot;
 static uint64_t g_tex_retired;
 
-void hle_draw_tex_reap(uint64_t completed)
+static unsigned tex_reap_n(uint64_t completed, unsigned max)
 {
-    unsigned j = 0;
+    unsigned j = 0, left = 0;
     for (unsigned i = 0; i < g_nretire; i++) {
-        if (g_retire[i].after == HLE_SURF_PARKED || g_retire[i].after > completed) {
+        const bool done = g_retire[i].after != HLE_SURF_PARKED && g_retire[i].after <= completed;
+        if (!done || !max) {
+            left += done;
             g_retire[j++] = g_retire[i];
             continue;
         }
         if (g_retire[i].cube_view) {
             T.vkDestroyImageView(g_hvk.dev, g_retire[i].cube_view, NULL);
         }
-        T.vkDestroyImageView(g_hvk.dev, g_retire[i].view, NULL);
-        T.vkDestroyImage(g_hvk.dev, g_retire[i].img, NULL);
-        T.vkFreeMemory(g_hvk.dev, g_retire[i].mem, NULL);
+        if (g_retire[i].view) {
+            T.vkDestroyImageView(g_hvk.dev, g_retire[i].view, NULL);
+        }
+        if (g_retire[i].img) {
+            T.vkDestroyImage(g_hvk.dev, g_retire[i].img, NULL);
+        }
+        if (g_retire[i].mem) {
+            T.vkFreeMemory(g_hvk.dev, g_retire[i].mem, NULL);
+        }
         if (g_retire[i].slot && g_nfree_slot < ARRAY_SIZE(g_free_slot)) {
             g_free_slot[g_nfree_slot++] = g_retire[i].slot;
         }
         g_tex_retired++;
+        max--;
     }
     g_nretire = j;
+    return left;
+}
+
+/* Retired textures go a few at a time. Each is its own allocation, and
+ * freeing hundreds at once when a title's texture table fills (e.g. Forza
+ * Motorsport after a few races) stalls the render thread for tens of ms.
+ * A bucket of the render thread's time (an eighth of elapsed time, capped
+ * at 2 ms) paces frees; a full retire table still drains everything. */
+static int64_t g_reap_tokens, g_reap_at, g_gone_ns = 200000;
+static unsigned g_tex_due;              /* completed but not destroyed yet */
+
+bool hle_draw_tex_due(void)
+{
+    return g_tex_due != 0;
+}
+
+void hle_draw_tex_reap(uint64_t completed)
+{
+    const int64_t now = hle_now_ns();
+    if (!g_reap_at) {
+        g_reap_at = now;
+    }
+    g_reap_tokens += (now - g_reap_at) / 8;
+    g_reap_at = now;
+    if (g_reap_tokens > 2000000) {
+        g_reap_tokens = 2000000;
+    }
+    const unsigned n0 = g_nretire;
+    const unsigned step = g_reap_tokens > 0 ? (unsigned)(g_reap_tokens / g_gone_ns) : 0;
+    g_tex_due = tex_reap_n(completed, step ? step : (g_reap_tokens > 0));
+    const unsigned freed = n0 - g_nretire;
+    if (freed) {
+        const int64_t spent = hle_now_ns() - now;
+        g_reap_tokens -= spent;
+        g_gone_ns = (3 * g_gone_ns + spent / freed) / 4;
+        if (g_gone_ns < 1000) {
+            g_gone_ns = 1000;
+        }
+    }
 }
 
 void hle_draw_tex_stamp(uint64_t value)
@@ -974,7 +1024,8 @@ static bool retire_room(void)
         return true;
     }
     hle_tl_wait(hle_tl_submitted());
-    hle_draw_tex_reap(hle_tl_completed());
+    tex_reap_n(hle_tl_completed(), UINT_MAX);
+    g_tex_due = 0;
     if (g_nretire < TEX_RETIRE_MAX) {
         return true;
     }
