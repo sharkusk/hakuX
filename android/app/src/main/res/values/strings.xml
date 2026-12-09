@@ -204,7 +204,7 @@
   <string name="settings_console_timing">Console drive timing</string>
   <string name="settings_console_timing_desc">Disc and hard disk reads take time, a quarter of the console\'s at its fastest, so a game\'s other threads run while it loads, as games expect (off, some can freeze: Morrowind leaving a building). Loads are slower.</string>
   <string name="settings_audio_dsp">Audio DSP (GP)</string>
-  <string name="settings_audio_dsp_desc">Runs the Xbox audio DSP program for game mixing, effects, and volume sliders (e.g. Tony Hawk\'s American Wasteland). Uses more CPU on the audio thread; off uses the faster VP mix.</string>
+  <string name="settings_audio_dsp_desc">Runs the Xbox audio DSP program (ARM64 JIT) for accurate game mixing, effects, and volume sliders, automatically falling back to VP mix if a program stalls. Turn off to force the VP mix.</string>
   <string name="settings_section_updates">Updates</string>
   <string name="settings_update_check">Check for updates</string>
   <string name="settings_update_check_desc">hakuX %1$s. Looks for a newer release on GitHub, as the app also does each time it starts.</string>

@@ -39,7 +39,7 @@ uint8_t *g_apu_ram;
 uint32_t g_apu_ram_size;
 ApuConfig g_apu_config = {
     .use_dsp = false,
-    .use_gp_dsp = false,
+    .use_gp_dsp = true,
     .hrtf = true,
     .volume_limit = 1.0f,
     .num_workers = 0,
@@ -555,6 +555,7 @@ void mcpx_apu_reset(MCPXAPUState *d)
            sizeof(d->gp.dsp->core.pram_opcache));
     memset(d->ep.dsp->core.pram_opcache, 0,
            sizeof(d->ep.dsp->core.pram_opcache));
+    mcpx_apu_dsp_reset_output();
     apu_st(&d->set_irq, false);
     d->snapshot_just_loaded = false;
     d->next_frame_time_us = 0;
@@ -571,6 +572,7 @@ void mcpx_apu_post_load(MCPXAPUState *d)
     mcpx_apu_vp_refresh_voice_cache(d, d->regs[NV_PAPU_VPVADDR]);
     mcpx_apu_vp_refresh_ssl_cache(d, d->regs[NV_PAPU_VPSSLADDR]);
     mcpx_apu_vp_restore_hrtf(d);
+    mcpx_apu_dsp_reset_output();
 
     /* Snapshot restore re-notify guard.
      *

@@ -23,12 +23,38 @@
 
 static const int16_t ep_silence[256][2] = { 0 };
 
+/* Ported from crazyriddler/xbased v1.3.0 (GPLv3): latch MON_GP once a title
+ * starts its GP DSP program, and automatically fall back to VP mix if the
+ * DSP program fails to complete 30 consecutive frames. */
+static bool g_gp_out_started;
+static bool g_gp_out_failed;
+static unsigned g_gp_unfinished;
+static int g_last_dsp_pref = -1;
+
+void mcpx_apu_dsp_reset_output(void)
+{
+    g_gp_out_started = false;
+    g_gp_out_failed = false;
+    g_gp_unfinished = 0;
+    g_last_dsp_pref = -1;
+}
+
 void mcpx_apu_update_dsp_preference(MCPXAPUState *d)
 {
-    static int last_known_preference = -1;
-    const int want = g_apu_config.use_dsp ? 2 : g_apu_config.use_gp_dsp ? 1 : 0;
+    const bool gp_on = (d->gp.regs[NV_PAPU_GPRST] & NV_PAPU_GPRST_GPRST) &&
+                       (d->gp.regs[NV_PAPU_GPRST] & NV_PAPU_GPRST_GPDSPRST);
+    if (!g_apu_config.use_dsp && g_apu_config.use_gp_dsp && gp_on && !g_gp_out_failed) {
+        g_gp_out_started = true;
+    }
 
-    if (last_known_preference == want) {
+    int want = 0;
+    if (g_apu_config.use_dsp) {
+        want = 2;
+    } else if (g_apu_config.use_gp_dsp && g_gp_out_started && !g_gp_out_failed) {
+        want = 1;
+    }
+
+    if (g_last_dsp_pref == want) {
         return;
     }
 
@@ -46,12 +72,12 @@ void mcpx_apu_update_dsp_preference(MCPXAPUState *d)
         d->ep.realtime = false;
     }
 
-    if (last_known_preference >= 0 || want) {
+    if (g_last_dsp_pref >= 0 || want) {
         nc_log("hakuX-apu", "audio: %s",
                want == 2 ? "GP + EP DSP (NC_APU_DSP=1)" :
                want == 1 ? "GP DSP (audio_dsp=1)" : "VP mix (DSP off)");
     }
-    last_known_preference = want;
+    g_last_dsp_pref = want;
 }
 
 static void scatter_gather_rw(MCPXAPUState *d, uint64_t sge_base,
@@ -512,8 +538,22 @@ void mcpx_apu_dsp_frame(MCPXAPUState *d, float mixbins[NUM_MIXBINS][NUM_SAMPLES_
         do {
             dsp_run(d->gp.dsp, 1000);
         } while (!d->gp.dsp->core.is_idle &&
-                 (d->gp.realtime ||
-                  (boost && d->gp.dsp->core.cycle_count < GP_FRAME_CYCLES)));
+                 (d->gp.realtime || boost) &&
+                 d->gp.dsp->core.cycle_count < GP_FRAME_CYCLES);
+
+        if (d->gp.realtime && d->monitor.point == MCPX_APU_DEBUG_MON_GP) {
+            if (!d->gp.dsp->core.is_idle) {
+                if (++g_gp_unfinished == 30) {
+                    g_gp_out_failed = true;
+                    nc_log("hakuX-apu",
+                           "audio: GP DSP program did not finish 30 frames (at p:%04x); falling back to VP mix",
+                           d->gp.dsp->core.pc);
+                    mcpx_apu_update_dsp_preference(d);
+                }
+            } else {
+                g_gp_unfinished = 0;
+            }
+        }
 
         if ((d->monitor.point == MCPX_APU_DEBUG_MON_GP) ||
             (d->monitor.point == MCPX_APU_DEBUG_MON_GP_OR_EP && !ep_enabled)) {
