@@ -109,7 +109,7 @@ class AppPrefs(context: Context) {
 
   /** Run the Xbox GP audio DSP program for game mixing and effects (read at game start). */
   var audioDsp: Boolean
-    get() = sp.getBoolean(NativeCoreActivity.PREF_AUDIO_DSP, false)
+    get() = sp.getBoolean(NativeCoreActivity.PREF_AUDIO_DSP, true)
     set(value) = sp.edit { putBoolean(NativeCoreActivity.PREF_AUDIO_DSP, value) }
 
   /** How a picture smaller than the screen is scaled up: bilinear or sgsr (read at game start). */
