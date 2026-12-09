@@ -13,7 +13,7 @@
 ### Highlights over upstream `hakuX` v1.3.0
 - **19 community `hakuX` PRs + PR #53:** Small-target coherence fix (*Tony Hawk's American Wasteland* crash), DVD structure, texture/memory/shader fixes, MCPX APU improvements, and more.
 - **14 `xbased` core backports:** Bump-mapped water & signed texture filtering (*Burnout 3*, *Fable*), async HDD writes with write-buffer snapshotting & background cache cleanup, NV2A single-rounded vertex dot products & clip-Z (*JSRF*, *Splinter Cell: Pandora Tomorrow*), 720p/1080i raster line count (*Soulcalibur II*), past-due timer catch-up (*Def Jam: Fight for NY*), draw-arena GPU-wait protection, MMIO `CMP`/`TEST` fast path (*PGR*), `zread` row pitch (*Max Payne 2*), linear fog default (*Whiplash*), 42-char FATX disc lookup fallback (*Midnight Club 3*), amortized Vulkan texture retirement (*Forza Motorsport*), 512-byte mod patch limit + 4 new mods, GP 5.1-to-stereo downmix, and `MON_VP` stereo speaker-bin folding.
-- **Audio DSP (GP) setting:** Optional global and per-game toggle (**Settings → Console → Audio DSP (GP)**) for games whose mixing, volume sliders, or effects run on the Xbox GP DSP (e.g. *Tony Hawk's American Wasteland*).
+- **ARM64 DSP56300 JIT & Audio DSP (GP) enabled by default:** Native AArch64 JIT recompiler for the Xbox MCPX GP DSP (~5–12× faster than the C interpreter) plus DSP56300 accuracy fixes ported from `xbased`. **Audio DSP (GP)** is on by default for accurate game mixing, reverb/effects, and volume sliders (*Tony Hawk's American Wasteland*, *Burnout 3*, etc.), with automatic fallback to VP mix if a game's DSP program stalls — and a global/per-game toggle under **Settings → Console → Audio DSP (GP)**.
 
 ---
 
