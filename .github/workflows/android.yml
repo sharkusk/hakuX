@@ -203,7 +203,9 @@ jobs:
           # gradle.properties names the maintainer's JDK. Use the runner's.
           sed -i "s|^org.gradle.java.home=.*|org.gradle.java.home=${JAVA_HOME}|" android/gradle.properties
           sha=$(git rev-parse --short=12 HEAD)
+          full_sha=$(git rev-parse HEAD)
           echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+          echo "full_sha=${full_sha}" >> "$GITHUB_OUTPUT"
 
           cd android
           chmod +x ./gradlew
@@ -239,13 +241,14 @@ jobs:
           APK_PATH: ${{ steps.apk.outputs.apk_path }}
           REF_BUILT: ${{ inputs.ref }}
           SHA: ${{ steps.apk.outputs.sha }}
+          FULL_SHA: ${{ steps.apk.outputs.full_sha }}
         run: |
           set -euo pipefail
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK_PATH" --clobber
           else
             gh release create "$TAG" "$APK_PATH" \
-              --target "$SHA" \
+              --target "$FULL_SHA" \
               --title "hakuX-based ${TAG}" \
               --notes "Community bridge build of hakuX rolling selected upstream PRs and xbased core backports (built from \`${REF_BUILT}\` @ \`${SHA}\`). Co-installs alongside official hakuX as \`com.sharkusk.hakux_based\`."
           fi
