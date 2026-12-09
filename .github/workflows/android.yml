@@ -2,10 +2,10 @@
 # upstream PR branches and custom stay completely clean.
 #
 # Trigger a build:
-#   gh workflow run android.yml --repo sharkusk/hakuX --ref ci -f ref=custom -f version=1.3.0.1
+#   gh workflow run android.yml --repo sharkusk/hakuX --ref ci -f ref=hakux-based -f version=1.3.0.1
 #
 # Publish a GitHub Release:
-#   gh workflow run android.yml --repo sharkusk/hakuX --ref ci -f ref=custom -f version=1.3.0.1 -f publish_release=true
+#   gh workflow run android.yml --repo sharkusk/hakuX --ref ci -f ref=hakux-based -f version=1.3.0.1 -f publish_release=true
 name: hakuX-based Android APK
 
 on:
@@ -14,7 +14,7 @@ on:
       ref:
         description: Branch, tag, or commit to build
         required: true
-        default: custom
+        default: hakux-based
         type: string
       build_type:
         description: Build type (release = signed hakuX-based; debug = signed debug)
@@ -245,6 +245,7 @@ jobs:
             gh release upload "$TAG" "$APK_PATH" --clobber
           else
             gh release create "$TAG" "$APK_PATH" \
+              --target "$SHA" \
               --title "hakuX-based ${TAG}" \
               --notes "Community bridge build of hakuX rolling selected upstream PRs and xbased core backports (built from \`${REF_BUILT}\` @ \`${SHA}\`). Co-installs alongside official hakuX as \`com.sharkusk.hakux_based\`."
           fi
