@@ -2273,21 +2273,55 @@ static void voice_process(MCPXAPUState *d, uint8_t *c,
             mp_bin = peek_ahead_multipass_bin(d, c, v, &mp_dst_voice);
         }
 
-        float g = 0.0f;
+        /* Fold speaker mixbins (0-5: FL FR C LFE BL BR) into stereo as the
+         * console's analog out does, so mono voices panned by mixbin volume
+         * keep their L/R position and FX sends (bins >= 6) do not override
+         * speaker-bin volume. 3D HRTF voices and voices in no speaker bin
+         * fall back to their loudest route's gain. */
+        static const float k_fold[6][2] = {
+            { 1.0f, 0.0f }, { 0.0f, 1.0f }, { 0.70710678f, 0.70710678f },
+            { 0.0f, 0.0f }, { 0.70710678f, 0.0f }, { 0.0f, 0.70710678f },
+        };
+        float g = 0.0f, g_spk = 0.0f;
+        float fg[2] = { 0.0f, 0.0f };
+        float fs[NUM_SAMPLES_PER_FRAME][2] = { { 0 } };
+        bool folded = false;
         for (int b = 0; b < 8; b++) {
             if (bin[b] == mp_bin) {
                 continue;
             }
             float hr = 1 << d->vp.submix_headroom[bin[b]];
-            g = fmax(g, attenuate(vol[b]) / hr);
+            float gb = (attenuate(vol[b]) / hr) * ea_value;
+            g = fmaxf(g, gb);
+            if (!use_hrtf && bin[b] <= 5 && gb > 0.0f) {
+                const float wl = k_fold[bin[b]][0], wr = k_fold[bin[b]][1];
+                const float *src = is_3d ? channel_buf[0] : channel_buf[b % channels];
+                folded = true;
+                g_spk = fmaxf(g_spk, gb);
+                fg[0] += wl * gb;
+                fg[1] += wr * gb;
+                for (int i = 0; i < NUM_SAMPLES_PER_FRAME; i++) {
+                    const float a = gb * src[i];
+                    fs[i][0] += wl * a;
+                    fs[i][1] += wr * a;
+                }
+            }
         }
-        g *= ea_value;
-        for (int i = 0; i < NUM_SAMPLES_PER_FRAME; i++) {
-            /* The monitor is a debug-only mix. Keep its previous audible
-             * HRTF behaviour now that routing no longer filters in place. */
-            sample_buf[i][0] += g * (use_hrtf ? hrtf_samples[i][0] : samples[i][0]);
-            sample_buf[i][1] += g * (use_hrtf ? hrtf_samples[i][1] :
-                                    (is_3d ? samples[i][0] : samples[i][1]));
+        if (folded) {
+            const float m = fmaxf(fg[0], fg[1]);
+            const float k = m > g_spk ? g_spk / m : 1.0f;
+            for (int i = 0; i < NUM_SAMPLES_PER_FRAME; i++) {
+                sample_buf[i][0] += k * fs[i][0];
+                sample_buf[i][1] += k * fs[i][1];
+            }
+        } else {
+            for (int i = 0; i < NUM_SAMPLES_PER_FRAME; i++) {
+                /* The monitor is a debug-only mix. Keep its previous audible
+                 * HRTF behaviour now that routing no longer filters in place. */
+                sample_buf[i][0] += g * (use_hrtf ? hrtf_samples[i][0] : samples[i][0]);
+                sample_buf[i][1] += g * (use_hrtf ? hrtf_samples[i][1] :
+                                        (is_3d ? samples[i][0] : samples[i][1]));
+            }
         }
     }
     for (int b = 0; b < 8; b++) {
