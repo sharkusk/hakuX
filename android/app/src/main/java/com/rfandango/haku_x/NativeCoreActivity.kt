@@ -252,6 +252,7 @@ class NativeCoreActivity : SDLActivity(), InputManager.InputDeviceListener {
     /* Anti-aliasing: FXAA over each frame, and how a picture smaller than
      * the screen is scaled up (a larger one is averaged down). */
     args += "fxaa=${if (settings.fxaa) 1 else 0}"
+    args += "audio_dsp=${if (settings.audioDsp) 1 else 0}"
     args += "upscale=${settings.upscaleFilter}"
     /* The console's video settings (widescreen, 480p/720p/1080i, the cable)
      * and its language. */
@@ -1158,6 +1159,7 @@ class NativeCoreActivity : SDLActivity(), InputManager.InputDeviceListener {
     const val PREF_ASPECT = "aspect_ratio"
     const val ASPECT_AUTO = "auto"
     const val PREF_FXAA = "fxaa"
+    const val PREF_AUDIO_DSP = "audio_dsp"
     const val PREF_UPSCALE = "upscale_filter"
     const val UPSCALE_BILINEAR = "bilinear"
     const val UPSCALE_SGSR = "sgsr"

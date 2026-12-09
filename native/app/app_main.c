@@ -23,6 +23,7 @@
 #include "native/core/core.h"
 #include "native/core/mods.h"
 #include "native/core/options.h"
+#include "native/dev/dev.h"
 #include "native/dev/usb.h"
 #include "native/kernel/kernel.h"
 #include "native/net/net.h"
@@ -570,6 +571,9 @@ EXPORT int SDL_main(int argc, char *argv[])
         }
         if (!strncmp(argv[i], "fxaa=", 5)) {
             nc_present_set_fxaa(atoi(argv[i] + 5) != 0);
+        }
+        if (!strncmp(argv[i], "audio_dsp=", 10)) {
+            nc_dev_apu_set_gp_dsp(atoi(argv[i] + 10) != 0);
         }
         if (!strncmp(argv[i], "upscale=", 8)) {
             nc_present_set_upscale(!strcmp(argv[i] + 8, "sgsr") ? NC_UPSCALE_SGSR : NC_UPSCALE_BILINEAR);

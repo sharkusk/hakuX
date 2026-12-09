@@ -39,10 +39,16 @@ uint8_t *g_apu_ram;
 uint32_t g_apu_ram_size;
 ApuConfig g_apu_config = {
     .use_dsp = false,
+    .use_gp_dsp = false,
     .hrtf = true,
     .volume_limit = 1.0f,
     .num_workers = 0,
 };
+
+void nc_dev_apu_set_gp_dsp(bool on)
+{
+    g_apu_config.use_gp_dsp = on;
+}
 
 /* ------------------------------------------------------------ platform */
 
@@ -674,6 +680,7 @@ static void *mcpx_apu_frame_thread(void *arg)
 static void config_init(void)
 {
     g_apu_config.use_dsp = getenv_int_clamped("NC_APU_DSP", 0, 1, g_apu_config.use_dsp);
+    g_apu_config.use_gp_dsp = getenv_int_clamped("NC_APU_GP_DSP", 0, 1, g_apu_config.use_gp_dsp);
     g_apu_config.hrtf = getenv_int_clamped("NC_APU_HRTF", 0, 1, g_apu_config.hrtf);
     g_apu_config.num_workers = getenv_int_clamped("NC_APU_WORKERS", 0, 64, g_apu_config.num_workers);
     g_trap_park = getenv_int_clamped("NC_APU_TRAP_PARK", 0, 1, 0);

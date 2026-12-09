@@ -90,6 +90,7 @@ fun SettingsScreen(
   var scale by remember { mutableIntStateOf(prefs.renderScale) }
   var aspect by remember { mutableStateOf(prefs.aspectRatio) }
   var fxaa by remember { mutableStateOf(prefs.fxaa) }
+  var audioDsp by remember { mutableStateOf(prefs.audioDsp) }
   var upscale by remember { mutableStateOf(prefs.upscaleFilter) }
   var upscaleDialog by remember { mutableStateOf(false) }
   var format by remember { mutableStateOf(prefs.screenFormat) }
@@ -247,6 +248,13 @@ fun SettingsScreen(
         headlineContent = { Text(stringResource(R.string.settings_clock)) },
         supportingContent = { Text(clockLabel(clockOffset) + ". " + stringResource(R.string.settings_clock_desc)) },
         modifier = Modifier.clickable { clockDialog = true },
+      )
+      SwitchItem(
+        title = stringResource(R.string.settings_audio_dsp),
+        summary = stringResource(R.string.settings_audio_dsp_desc) + " " +
+          stringResource(R.string.settings_applies_next_start),
+        checked = audioDsp,
+        onChange = { audioDsp = it; prefs.audioDsp = it },
       )
       if (BuildConfig.DEBUG) {
         SwitchItem(

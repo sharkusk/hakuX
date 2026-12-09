@@ -57,6 +57,7 @@ private val SECTIONS: List<Pair<Int, List<Overridable>>> = listOf(
     Overridable(GameSetting.PREBUILD_SHADERS, R.string.settings_prebuild_shaders, ON_OFF, { it.prebuildShaders.toString() }, { onOff(it) }),
   ),
   R.string.settings_section_console to listOfNotNull(
+    Overridable(GameSetting.AUDIO_DSP, R.string.settings_audio_dsp, ON_OFF, { it.audioDsp.toString() }, { onOff(it) }),
     Overridable(GameSetting.LANGUAGE, R.string.settings_language, LANGUAGES, { it.language }, { languageLabel(it) }),
     // debug builds only: elsewhere always on (RunSettings.consoleTiming)
     if (BuildConfig.DEBUG) {

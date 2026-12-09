@@ -26,22 +26,32 @@ static const int16_t ep_silence[256][2] = { 0 };
 void mcpx_apu_update_dsp_preference(MCPXAPUState *d)
 {
     static int last_known_preference = -1;
+    const int want = g_apu_config.use_dsp ? 2 : g_apu_config.use_gp_dsp ? 1 : 0;
 
-    if (last_known_preference == (int)g_apu_config.use_dsp) {
+    if (last_known_preference == want) {
         return;
     }
 
-    if (g_apu_config.use_dsp) {
+    if (want == 2) {
         d->monitor.point = MCPX_APU_DEBUG_MON_GP_OR_EP;
         d->gp.realtime = true;
         d->ep.realtime = true;
+    } else if (want == 1) {
+        d->monitor.point = MCPX_APU_DEBUG_MON_GP;
+        d->gp.realtime = true;
+        d->ep.realtime = false;
     } else {
         d->monitor.point = MCPX_APU_DEBUG_MON_VP;
         d->gp.realtime = false;
         d->ep.realtime = false;
     }
 
-    last_known_preference = g_apu_config.use_dsp;
+    if (last_known_preference >= 0 || want) {
+        nc_log("hakuX-apu", "audio: %s",
+               want == 2 ? "GP + EP DSP (NC_APU_DSP=1)" :
+               want == 1 ? "GP DSP (audio_dsp=1)" : "VP mix (DSP off)");
+    }
+    last_known_preference = want;
 }
 
 static void scatter_gather_rw(MCPXAPUState *d, uint64_t sge_base,
