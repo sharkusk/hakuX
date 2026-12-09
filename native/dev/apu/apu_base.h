@@ -210,6 +210,7 @@ static inline void apu_wr32(void *p, uint32_t v)
 /* ---- the app's audio settings (defaults; NC_APU_* environment overrides) */
 typedef struct ApuConfig {
     bool use_dsp;           /* GP / EP frames run to completion (else 1000 DSP cycles) */
+    bool use_gp_dsp;        /* GP frames run to completion with stereo fold (MON_GP; skips EP) */
     bool hrtf;              /* the 3D voices' HRTF filters */
     float volume_limit;     /* output scale, 1: none */
     int num_workers;        /* VP voice workers, 0: by the CPU count */

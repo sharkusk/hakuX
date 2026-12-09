@@ -15,6 +15,7 @@ enum class GameSetting(val key: String) {
   CONSOLE_TIMING("console_timing"),
   ASPECT("aspect"),
   FXAA("fxaa"),
+  AUDIO_DSP("audio_dsp"),
   UPSCALE("upscale"),
   LANGUAGE("language"),
   SCREEN_FORMAT("screen_format"),
@@ -93,6 +94,7 @@ class RunSettings(private val app: AppPrefs, private val game: GameOverrides?) {
   val consoleTiming get() = !BuildConfig.DEBUG || bool(GameSetting.CONSOLE_TIMING, app.consoleTiming)
   val aspectRatio get() = text(GameSetting.ASPECT, app.aspectRatio)
   val fxaa get() = bool(GameSetting.FXAA, app.fxaa)
+  val audioDsp get() = bool(GameSetting.AUDIO_DSP, app.audioDsp)
   val upscaleFilter get() = text(GameSetting.UPSCALE, app.upscaleFilter)
   val language get() = text(GameSetting.LANGUAGE, app.language)
   val screenFormat get() = text(GameSetting.SCREEN_FORMAT, app.screenFormat)

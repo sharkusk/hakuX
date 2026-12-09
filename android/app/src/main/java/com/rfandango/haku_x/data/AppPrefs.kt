@@ -100,6 +100,11 @@ class AppPrefs(context: Context) {
     get() = sp.getBoolean(NativeCoreActivity.PREF_FXAA, false)
     set(value) = sp.edit { putBoolean(NativeCoreActivity.PREF_FXAA, value) }
 
+  /** Run the Xbox GP audio DSP program for game mixing and effects (read at game start). */
+  var audioDsp: Boolean
+    get() = sp.getBoolean(NativeCoreActivity.PREF_AUDIO_DSP, false)
+    set(value) = sp.edit { putBoolean(NativeCoreActivity.PREF_AUDIO_DSP, value) }
+
   /** How a picture smaller than the screen is scaled up: bilinear or sgsr (read at game start). */
   var upscaleFilter: String
     get() = sp.getString(NativeCoreActivity.PREF_UPSCALE, NativeCoreActivity.UPSCALE_BILINEAR)
