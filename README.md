@@ -1,3 +1,22 @@
+# hakuX-based
+
+> **Temporary community bridge fork of [rfandango/hakuX](https://github.com/rfandango/hakuX)**
+>
+> `hakuX-based` rolls selected open upstream `hakuX` pull requests and core emulation backports from [crazyriddler/xbased](https://github.com/crazyriddler/xbased) into ready-to-install Android APKs while waiting for fixes to land upstream.
+>
+> - **Downloads:** Grab signed APKs from [GitHub Releases](https://github.com/sharkusk/hakuX/releases).
+> - **Co-installs cleanly:** Uses package ID `com.sharkusk.hakux_based`, so you can install it side-by-side with official `hakuX` (`com.rfandango.haku_x`) without touching your official app or saves.
+> - **Upstream-first:** `master` stays a clean mirror of `rfandango/hakuX:master`, and every backport lives on its own single-topic branch off `master` so fixes can be upstreamed individually.
+> - **Credits & GPLv3:** Full credit to [rfandango](https://github.com/rfandango/hakuX), [crazyriddler/xbased](https://github.com/crazyriddler/xbased), [xemu](https://github.com/xemu-project/xemu), and all community PR authors. Licensed under GPLv3+ ([COPYING](COPYING)).
+> - **Free software:** Like official `hakuX`, `hakuX-based` is 100% free and open source — never pay for it.
+
+### Highlights over upstream `hakuX` v1.3.0
+- **19 community `hakuX` PRs + PR #53:** Small-target coherence fix (*Tony Hawk's American Wasteland* crash), DVD structure, texture/memory/shader fixes, MCPX APU improvements, and more.
+- **14 `xbased` core backports:** Bump-mapped water & signed texture filtering (*Burnout 3*, *Fable*), async HDD writes with write-buffer snapshotting & background cache cleanup, NV2A single-rounded vertex dot products & clip-Z (*JSRF*, *Splinter Cell: Pandora Tomorrow*), 720p/1080i raster line count (*Soulcalibur II*), past-due timer catch-up (*Def Jam: Fight for NY*), draw-arena GPU-wait protection, MMIO `CMP`/`TEST` fast path (*PGR*), `zread` row pitch (*Max Payne 2*), linear fog default (*Whiplash*), 42-char FATX disc lookup fallback (*Midnight Club 3*), amortized Vulkan texture retirement (*Forza Motorsport*), 512-byte mod patch limit + 4 new mods, GP 5.1-to-stereo downmix, and `MON_VP` stereo speaker-bin folding.
+- **Audio DSP (GP) setting:** Optional global and per-game toggle (**Settings → Console → Audio DSP (GP)**) for games whose mixing, volume sliders, or effects run on the Xbox GP DSP (e.g. *Tony Hawk's American Wasteland*).
+
+---
+
 # hakuX
 
 hakuX runs original Xbox games on Android (arm64), tuned for Adreno GPUs.
