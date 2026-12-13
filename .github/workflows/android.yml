@@ -1,11 +1,19 @@
 # Signed hakuX-based APK workflow. This file stays ONLY on the ci branch of the fork;
 # upstream PR branches and custom stay completely clean.
 #
+# A release build produces two APKs from the same native core:
+#   hakuX-based-<version>.apk  package com.sharkusk.hakux_based, label hakuX-based
+#   hakuX-<version>.apk        package com.rfandango.haku_x, label hakuX
+# The second is the identity official hakuX registers, so ES-DE and other
+# frontends that launch com.rfandango.haku_x/com.rfandango.haku_x.LauncherActivity
+# find it. It does not co-install with official hakuX. Debug builds stay the
+# single hakuX-based debug APK.
+#
 # Trigger a build:
-#   gh workflow run android.yml --repo sharkusk/hakuX --ref ci -f ref=hakux-based -f version=1.3.0.1
+#   gh workflow run android.yml --repo sharkusk/hakuX --ref ci -f ref=hakux-based -f version=1.3.0.3
 #
 # Publish a GitHub Release:
-#   gh workflow run android.yml --repo sharkusk/hakuX --ref ci -f ref=hakux-based -f version=1.3.0.1 -f publish_release=true
+#   gh workflow run android.yml --repo sharkusk/hakuX --ref ci -f ref=hakux-based -f version=1.3.0.3 -f publish_release=true
 name: hakuX-based Android APK
 
 on:
@@ -17,7 +25,7 @@ on:
         default: hakux-based
         type: string
       build_type:
-        description: Build type (release = signed hakuX-based; debug = signed debug)
+        description: Build type (release = signed hakuX-based and hakuX; debug = signed hakuX-based debug)
         required: true
         default: release
         type: choice
@@ -27,7 +35,7 @@ on:
       version:
         description: Version string (e.g. 1.3.0.1; also used as tag v<version> when publishing)
         required: true
-        default: 1.3.0.1
+        default: 1.3.0.3
         type: string
       publish_release:
         description: Create/update a GitHub Release (release builds only)
@@ -140,14 +148,12 @@ jobs:
           ninja -C build/native/core hakuxcore
           bash tools/native/app-libs.sh
 
-      - name: Configure hakuX-based branding and persistent signing
+      - name: Persistent signing key
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          APP_VERSION: ${{ inputs.version }}
-          RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
           if [ -n "$KEYSTORE_B64" ]; then
@@ -162,41 +168,12 @@ jobs:
             echo "WARNING: ANDROID_KEYSTORE_B64 not set; release APK will be unsigned." >&2
           fi
 
-          python3 - <<'PY'
-          import os, re
-          from pathlib import Path
-
-          ver = os.environ["APP_VERSION"].strip()
-          vcode = 100 + int(os.environ["RUN_NUMBER"])
-
-          gradle = Path("android/app/build.gradle.kts")
-          txt = gradle.read_text()
-          txt = txt.replace('applicationId = "com.rfandango.haku_x"', 'applicationId = "com.sharkusk.hakux_based"')
-          txt = re.sub(r'versionCode\s*=\s*\d+', f'versionCode = {vcode}', txt, count=1)
-          txt = re.sub(r'versionName\s*=\s*"[^"]+"', f'versionName = "{ver}"', txt, count=1)
-          txt = txt.replace('resValue("string", "app_name", "hakuX")', 'resValue("string", "app_name", "hakuX-based")')
-          txt = txt.replace('resValue("string", "app_name", "hakuX Debug")', 'resValue("string", "app_name", "hakuX-based Debug")')
-          # Sign debug builds with the persistent keystore too so debug updates work in-place.
-          txt = txt.replace(
-              '      applicationIdSuffix = ".debug"\n',
-              '      applicationIdSuffix = ".debug"\n      if (hasReleaseKeystore) { signingConfig = signingConfigs.getByName("release") }\n',
-          )
-          gradle.write_text(txt)
-
-          updates = Path("android/app/src/main/java/com/rfandango/haku_x/data/Updates.kt")
-          utxt = updates.read_text()
-          utxt = utxt.replace('private const val REPO = "rfandango/hakuX"', 'private const val REPO = "sharkusk/hakuX"')
-          utxt = utxt.replace('private const val RELEASE_PACKAGE = "com.rfandango.haku_x"', 'private const val RELEASE_PACKAGE = "com.sharkusk.hakux_based"')
-          utxt = utxt.replace('"hakuX $version"', '"hakuX-based $version"')
-          updates.write_text(utxt)
-          print(f"Configured hakuX-based v{ver} (versionCode {vcode})")
-          PY
-
-      - name: Build APK
+      - name: Build APKs
         id: apk
         env:
           BUILD_TYPE: ${{ inputs.build_type }}
           APP_VERSION: ${{ inputs.version }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
           echo "sdk.dir=$ANDROID_SDK_ROOT" > android/local.properties
@@ -207,30 +184,130 @@ jobs:
           echo "sha=${sha}" >> "$GITHUB_OUTPUT"
           echo "full_sha=${full_sha}" >> "$GITHUB_OUTPUT"
 
-          cd android
-          chmod +x ./gradlew
+          # Release ships both identities. Debug stays the side-by-side package.
           if [ "$BUILD_TYPE" = "release" ]; then
-            GRADLE_OPTS="-Xmx2g -Dfile.encoding=UTF-8" ./gradlew assembleRelease --no-daemon --stacktrace
-            src="app/build/outputs/apk/release/app-release.apk"
-            out="hakuX-based-${APP_VERSION}.apk"
+            variants="based hakux"
           else
-            GRADLE_OPTS="-Xmx2g -Dfile.encoding=UTF-8" ./gradlew assembleDebug --no-daemon --stacktrace
-            src="app/build/outputs/apk/debug/app-debug.apk"
-            out="hakuX-based-${APP_VERSION}-debug-${sha}.apk"
+            variants="based"
           fi
 
-          test -f "$src"
-          "$ANDROID_SDK_ROOT/build-tools/36.1.0/apksigner" verify --print-certs "$src"
-          mkdir -p ../dist
-          cp "$src" "../dist/${out}"
-          echo "apk_name=${out}" >> "$GITHUB_OUTPUT"
-          echo "apk_path=dist/${out}" >> "$GITHUB_OUTPUT"
+          gradle_src="android/app/build.gradle.kts"
+          updates_src="android/app/src/main/java/com/rfandango/haku_x/data/Updates.kt"
+          cp "$gradle_src" /tmp/build.gradle.kts.orig
+          cp "$updates_src" /tmp/Updates.kt.orig
+          mkdir -p dist
+          chmod +x android/gradlew
+          aapt="$ANDROID_SDK_ROOT/build-tools/36.1.0/aapt"
+
+          for variant in $variants; do
+            cp /tmp/build.gradle.kts.orig "$gradle_src"
+            cp /tmp/Updates.kt.orig "$updates_src"
+            VARIANT="$variant" python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+
+          variant = os.environ["VARIANT"]
+          ver = os.environ["APP_VERSION"].strip()
+          vcode = 100 + int(os.environ["RUN_NUMBER"])
+
+          def subn1(pattern, repl, text, what):
+              text, n = re.subn(pattern, repl, text, count=1)
+              if n != 1:
+                  raise SystemExit(f"{variant}: {what} matched {n} times")
+              return text
+
+          def swap(text, old, new, what):
+              if old not in text:
+                  raise SystemExit(f"{variant}: branding patch missed {what}")
+              return text.replace(old, new)
+
+          gradle = Path("android/app/build.gradle.kts")
+          txt = gradle.read_text()
+          txt = subn1(r"versionCode\s*=\s*\d+", f"versionCode = {vcode}", txt, "versionCode")
+          txt = subn1(r'versionName\s*=\s*"[^"]+"', f'versionName = "{ver}"', txt, "versionName")
+          # Sign debug builds with the persistent keystore too so debug updates work in-place.
+          txt = swap(
+              txt,
+              '      applicationIdSuffix = ".debug"\n',
+              '      applicationIdSuffix = ".debug"\n      if (hasReleaseKeystore) { signingConfig = signingConfigs.getByName("release") }\n',
+              "debug signingConfig",
+          )
+          if variant == "based":
+              txt = swap(txt, 'applicationId = "com.rfandango.haku_x"', 'applicationId = "com.sharkusk.hakux_based"', "applicationId")
+              txt = swap(txt, 'resValue("string", "app_name", "hakuX")', 'resValue("string", "app_name", "hakuX-based")', "release label")
+              txt = swap(txt, 'resValue("string", "app_name", "hakuX Debug")', 'resValue("string", "app_name", "hakuX-based Debug")', "debug label")
+          elif variant != "hakux":
+              raise SystemExit(f"unknown variant {variant}")
+          gradle.write_text(txt)
+
+          updates = Path("android/app/src/main/java/com/rfandango/haku_x/data/Updates.kt")
+          utxt = updates.read_text()
+          utxt = swap(utxt, 'private const val REPO = "rfandango/hakuX"', 'private const val REPO = "sharkusk/hakuX"', "update repo")
+          apk_line = '.firstOrNull { it.optString("name").endsWith(".apk", ignoreCase = true) }'
+          if variant == "based":
+              utxt = swap(utxt, 'private const val RELEASE_PACKAGE = "com.rfandango.haku_x"', 'private const val RELEASE_PACKAGE = "com.sharkusk.hakux_based"', "release package")
+              utxt = swap(utxt, '"hakuX $version"', '"hakuX-based $version"', "update title")
+              utxt = swap(
+                  utxt,
+                  apk_line,
+                  '.firstOrNull { it.optString("name").let { n -> n.startsWith("hakuX-based-") && n.endsWith(".apk", ignoreCase = true) } }',
+                  "apk asset filter",
+              )
+          else:
+              # Official package and label stay, so frontends that launch hakuX find this build.
+              # Updates still come from this fork, and only from the hakuX- APK (not hakuX-based-).
+              utxt = swap(
+                  utxt,
+                  apk_line,
+                  '.firstOrNull { it.optString("name").let { n -> n.startsWith("hakuX-") && !n.startsWith("hakuX-based") && n.endsWith(".apk", ignoreCase = true) } }',
+                  "apk asset filter",
+              )
+          updates.write_text(utxt)
+          print(f"Configured {variant} v{ver} (versionCode {vcode})")
+          PY
+
+            rm -rf android/app/build/outputs
+            if [ "$BUILD_TYPE" = "release" ]; then
+              task="assembleRelease"
+              src="android/app/build/outputs/apk/release/app-release.apk"
+            else
+              task="assembleDebug"
+              src="android/app/build/outputs/apk/debug/app-debug.apk"
+            fi
+            ( cd android && GRADLE_OPTS="-Xmx2g -Dfile.encoding=UTF-8" ./gradlew "$task" --no-daemon --stacktrace )
+            test -f "$src"
+
+            if [ "$variant" = "based" ]; then
+              expect_pkg="com.sharkusk.hakux_based"
+              expect_label="hakuX-based"
+              if [ "$BUILD_TYPE" = "release" ]; then
+                out="hakuX-based-${APP_VERSION}.apk"
+              else
+                expect_pkg="${expect_pkg}.debug"
+                expect_label="hakuX-based Debug"
+                out="hakuX-based-${APP_VERSION}-debug-${sha}.apk"
+              fi
+            else
+              expect_pkg="com.rfandango.haku_x"
+              expect_label="hakuX"
+              out="hakuX-${APP_VERSION}.apk"
+            fi
+
+            badging=$("$aapt" dump badging "$src")
+            printf '%s\n' "$badging" | head -n 15
+            printf '%s\n' "$badging" | grep -F "package: name='${expect_pkg}'" >/dev/null
+            printf '%s\n' "$badging" | grep -F "application-label:'${expect_label}'" >/dev/null
+            printf '%s\n' "$badging" | grep -F "launchable-activity: name='com.rfandango.haku_x.LauncherActivity'" >/dev/null
+            "$ANDROID_SDK_ROOT/build-tools/36.1.0/apksigner" verify --print-certs "$src"
+            cp "$src" "dist/${out}"
+            echo "built dist/${out} (${expect_pkg}, ${expect_label})"
+          done
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: hakux-based-${{ inputs.build_type }}-${{ inputs.version }}-${{ steps.apk.outputs.sha }}
-          path: ${{ steps.apk.outputs.apk_path }}
+          name: hakux-${{ inputs.build_type }}-${{ inputs.version }}-${{ steps.apk.outputs.sha }}
+          path: dist/*.apk
           if-no-files-found: error
 
       - name: Publish GitHub Release
@@ -238,17 +315,42 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: v${{ inputs.version }}
-          APK_PATH: ${{ steps.apk.outputs.apk_path }}
           REF_BUILT: ${{ inputs.ref }}
           SHA: ${{ steps.apk.outputs.sha }}
           FULL_SHA: ${{ steps.apk.outputs.full_sha }}
+          APP_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
+          shopt -s nullglob
+          based=(dist/hakuX-based-*.apk)
+          rest=()
+          for f in dist/hakuX-*.apk; do
+            case "$(basename "$f")" in
+              hakuX-based-*) ;;
+              *) rest+=("$f") ;;
+            esac
+          done
+          ordered=("${based[@]}" "${rest[@]}")
+          if [ "${#ordered[@]}" -lt 2 ]; then
+            echo "release build expected both APKs, found: ${ordered[*]:-none}" >&2
+            exit 1
+          fi
+          # hakuX-based first: an already-installed build takes the first .apk asset.
+          cat > /tmp/release-notes.md <<EOF
+          Community bridge build of hakuX (built from \`${REF_BUILT}\` @ \`${SHA}\`).
+
+          ### APKs
+
+          - **hakuX-based-${APP_VERSION}.apk** — package \`com.sharkusk.hakux_based\`, launcher name **hakuX-based**. Installs beside official hakuX and does not touch that app or its saves.
+          - **hakuX-${APP_VERSION}.apk** — package \`com.rfandango.haku_x\`, launcher name **hakuX**. This is the identity official hakuX registers, so ES-DE and other frontends that launch \`com.rfandango.haku_x/com.rfandango.haku_x.LauncherActivity\` find this build. It does not install beside official hakuX. Uninstall the official app first (Android will not update it in place: this build is signed with the hakuX-based key). Uninstalling official hakuX deletes its private saves unless they were exported.
+
+          Both APKs are the same emulator build. Each one's in-app updater downloads only its own APK from this repo. hakuX-based 1.3.0.2 takes the first APK on the release; if Check for updates stops on a package mismatch, install hakuX-based-${APP_VERSION}.apk from this page once.
+          EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK_PATH" --clobber
+            gh release upload "$TAG" "${ordered[@]}" --clobber
           else
-            gh release create "$TAG" "$APK_PATH" \
+            gh release create "$TAG" "${ordered[@]}" \
               --target "$FULL_SHA" \
               --title "hakuX-based ${TAG}" \
-              --notes "Community bridge build of hakuX rolling selected upstream PRs and xbased core backports (built from \`${REF_BUILT}\` @ \`${SHA}\`). Co-installs alongside official hakuX as \`com.sharkusk.hakux_based\`."
+              --notes-file /tmp/release-notes.md
           fi
