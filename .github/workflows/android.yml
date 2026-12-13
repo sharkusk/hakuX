@@ -335,7 +335,9 @@ jobs:
             echo "release build expected both APKs, found: ${ordered[*]:-none}" >&2
             exit 1
           fi
-          # hakuX-based first: an already-installed build takes the first .apk asset.
+          # GitHub lists release assets alphabetically. hakuX-<version>.apk sorts
+          # before hakuX-based-<version>.apk, and hakuX-based 1.3.0.2 takes that
+          # first .apk and then rejects the package. 1.3.0.3 and later pick by name.
           cat > /tmp/release-notes.md <<EOF
           Community bridge build of hakuX (built from \`${REF_BUILT}\` @ \`${SHA}\`).
 
