@@ -5,7 +5,9 @@
 > `hakuX-based` rolls selected open upstream `hakuX` pull requests and core emulation backports from [crazyriddler/xbased](https://github.com/crazyriddler/xbased) into ready-to-install Android APKs while waiting for fixes to land upstream.
 >
 > - **Downloads:** Grab signed APKs from [GitHub Releases](https://github.com/sharkusk/hakuX/releases).
-> - **Co-installs cleanly:** Uses package ID `com.sharkusk.hakux_based`, so you can install it side-by-side with official `hakuX` (`com.rfandango.haku_x`) without touching your official app or saves.
+> - **Two release APKs:**
+>   - `hakuX-based-<version>.apk` — package `com.sharkusk.hakux_based`, launcher name **hakuX-based**. Installs beside official hakuX and leaves that app and its saves alone.
+>   - `hakuX-<version>.apk` — package `com.rfandango.haku_x`, launcher name **hakuX**. This is the identity official hakuX registers, so ES-DE and other frontends that launch official hakuX find this build. It does not install beside official hakuX. Uninstall the official app first (Android will not update it in place: this build uses the hakuX-based signing key). Uninstalling official hakuX deletes its private saves unless they were exported.
 > - **Upstream-first:** `master` stays a clean mirror of `rfandango/hakuX:master`, and every backport lives on its own single-topic branch off `master` so fixes can be upstreamed individually.
 > - **Credits & GPLv3:** Full credit to [rfandango](https://github.com/rfandango/hakuX), [crazyriddler/xbased](https://github.com/crazyriddler/xbased), [xemu](https://github.com/xemu-project/xemu), and all community PR authors. Licensed under GPLv3+ ([COPYING](COPYING)).
 > - **Free software:** Like official `hakuX`, `hakuX-based` is 100% free and open source — never pay for it.
